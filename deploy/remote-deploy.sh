@@ -20,6 +20,22 @@ chmod 600 "$release_dir/.runtime.env" "$release_dir/.release.env"
 rm -f "$release_dir/$success_marker"
 printf '%s\n' 'Deployment attempt started; application logs will be captured on failure.' \
   >"$release_dir/deployment.log"
+
+# Fail fast if the runtime environment is missing or incomplete, instead of
+# starting containers that cannot run. This is what left production Postgres
+# crash-looping when the production ENV_FILE secret was empty: the deployed
+# .runtime.env contained none of the settings the application requires.
+# No container has been modified at this point, so no rollback is needed.
+for key in POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD DB_HOST JWT_SECRET; do
+  if ! grep -qE "^${key}=.+" "$release_dir/.runtime.env"; then
+    echo "Runtime environment is missing a non-empty $key entry; refusing to deploy" \
+      | tee -a "$release_dir/deployment.log" >&2
+    echo "Check the ENV_FILE secret of the target GitHub environment." \
+      | tee -a "$release_dir/deployment.log" >&2
+    exit 1
+  fi
+done
+
 previous_release=""
 if [[ -L "$current_link" ]]; then
   previous_release=$(readlink -f "$current_link")
