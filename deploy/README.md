@@ -15,6 +15,20 @@ back-office via `.runtime.env`. Seule la clé publique est exposée par
 `/api/public/app-config`. Le formulaire exige une vérification valide pour
 envoyer un message.
 
+## Secret `ENV_FILE` requis pour chaque environnement
+
+Chaque environnement GitHub (`preprod`, `production`) doit définir son propre
+secret `ENV_FILE`, sur le modèle de `.env.preprod.example` ou
+`.env.prod.example`. Le workflow le transmet au serveur sous le nom
+`.runtime.env`.
+
+Avant tout appel Docker, `remote-deploy.sh` refuse le déploiement si
+`.runtime.env` ne contient pas de valeur non vide pour `POSTGRES_DB`,
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, `DB_HOST` et `JWT_SECRET`. Un secret
+`ENV_FILE` absent ou vide fait donc échouer le déploiement immédiatement,
+avec un message explicite dans `deployment.log`, au lieu de démarrer des
+conteneurs incapables de fonctionner.
+
 ## Lancer le référencement de Coliclic
 
 Avant la promotion, exécuter `npm run build` puis `npm run test:ssr` dans `front-office`. Mesurer l’accueil et `/comment-ca-marche` sur mobile avec Lighthouse. Examiner le coût de l’image d’accueil et vérifier que les vidéos sont chargées à la demande. Vérifier la propriété Domaine `coliclic.com` dans Google Search Console avec l’enregistrement TXT qu’elle fournit.
