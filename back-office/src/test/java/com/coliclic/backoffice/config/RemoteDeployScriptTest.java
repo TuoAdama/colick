@@ -239,6 +239,27 @@ class RemoteDeployScriptTest {
         assertThat(Files.readSymbolicLink(current)).isEqualTo(deployed);
     }
 
+    @Test
+    void refusesToDeployWhenRuntimeEnvIsIncomplete() throws Exception {
+        Path environment = environment("production");
+        Path currentRelease = release(environment, "current", true, 1);
+        Path incompleteRelease = release(environment, "incomplete-env", true, 2);
+        // An empty ENV_FILE secret produces a .runtime.env with a single newline.
+        Files.writeString(incompleteRelease.resolve(".runtime.env"), "\n", StandardCharsets.UTF_8);
+        Path current = currentLink(environment, currentRelease);
+
+        Result result = run(incompleteRelease, current, Map.of());
+
+        assertThat(result.exitCode()).isEqualTo(1);
+        assertThat(result.output())
+                .contains("missing a non-empty POSTGRES_DB entry")
+                .doesNotContain("Rolling back");
+        assertThat(Files.readSymbolicLink(current)).isEqualTo(currentRelease);
+        assertThat(Files.exists(incompleteRelease.resolve(".deployment-success"))).isFalse();
+        assertThat(Files.readString(incompleteRelease.resolve("deployment.log")))
+                .contains("missing a non-empty POSTGRES_DB entry");
+    }
+
     private Path environment(String name) throws IOException {
         Path environment = tempDirectory.resolve("colick").resolve(name);
         Files.createDirectories(environment.resolve("releases"));
@@ -247,7 +268,13 @@ class RemoteDeployScriptTest {
 
     private Path release(Path environment, String name, boolean successful, long order) throws IOException {
         Path release = Files.createDirectory(environment.resolve("releases").resolve(name));
-        Files.writeString(release.resolve(".runtime.env"), "RUNTIME=true\n", StandardCharsets.UTF_8);
+        Files.writeString(release.resolve(".runtime.env"), """
+                POSTGRES_DB=coliclic
+                POSTGRES_USER=coliclic
+                POSTGRES_PASSWORD=test-password
+                DB_HOST=postgres
+                JWT_SECRET=test-secret
+                """, StandardCharsets.UTF_8);
         Files.writeString(release.resolve(".release.env"),
                 "COMPOSE_PROJECT_NAME=colick-test\n", StandardCharsets.UTF_8);
         Files.writeString(release.resolve("compose.yml"), "services: {}\n", StandardCharsets.UTF_8);
